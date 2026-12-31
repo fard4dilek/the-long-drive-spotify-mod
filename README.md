@@ -1,4 +1,4 @@
-﻿# Spotify Radio Mod for The Long Drive
+# Spotify Radio Mod for The Long Drive
 
 A MelonLoader v0.7.5 mod for **The Long Drive**. Tune the in-game car radio to **100.0 FM** and your Spotify playlist plays.
 
@@ -26,12 +26,12 @@ A MelonLoader v0.7.5 mod for **The Long Drive**. Tune the in-game car radio to *
 ## Notes
 
 - Needs Windows 11 / Windows 10 build 20348+ and the Spotify desktop app.
-- Optional settings (auto-created): `UserData\MelonPreferences.cfg` → `[SpotifyRadioMod]`
+- Optional settings (auto-created): `UserData\MelonPreferences.cfg` -> `[SpotifyRadioMod]`
   - `AutoPlayOnTune` (default `true`): auto-resume Spotify when you tune to 100.0 FM.
   - `SyncSpotifyVolume` (default `true`): radio knob controls Spotify's app volume and restores it when you tune away/close the game.
   - `InjectSpotifyAudio` (default `false`): advanced; keep `false` to avoid double audio.
 
 ## Credits / Disclaimer
 
-- by fard4dilek — built with [MelonLoader](https://melonwiki.xyz/) and [Harmony](https://harmony.pardeike.net/).
+- by fard4dilek - built with [MelonLoader](https://melonwiki.xyz/) and [Harmony](https://harmony.pardeike.net/).
 - Unofficial fan-made mod, not affiliated with The Long Drive, Spotify, or MelonLoader. Third-party installers in `installer/` belong to their owners.
