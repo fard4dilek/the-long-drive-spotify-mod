@@ -1,5 +1,7 @@
 # Spotify Radio Mod for The Long Drive
 
+**Made by fard4dilek**
+
 A MelonLoader v0.7.5 mod for **The Long Drive**. Tune the in-game car radio to **100.0 FM** and your Spotify playlist plays.
 
 - No VB-Cable, no audio routing, no Windows output changes.
@@ -31,7 +33,22 @@ A MelonLoader v0.7.5 mod for **The Long Drive**. Tune the in-game car radio to *
   - `SyncSpotifyVolume` (default `true`): radio knob controls Spotify's app volume and restores it when you tune away/close the game.
   - `InjectSpotifyAudio` (default `false`): advanced; keep `false` to avoid double audio.
 
+## One-Click Installer (`Install.bat`)
+
+`Install.bat` is included in the repo root. It installs everything for you with one click - you do not need to copy DLLs manually.
+
+**How to use it:**
+1. Click **Code > Download ZIP** and **extract the whole ZIP** to a folder.
+   - Do **not** run `Install.bat` directly from inside WinRAR/ZIP preview; that fails because `Install.ps1` is not extracted yet.
+2. Double-click **`Install.bat`** in the extracted folder.
+3. The installer automatically finds your *The Long Drive* folder (or asks you to type the path if it cannot find it). Confirm with `Y`.
+4. If **MelonLoader v0.7.5** is not installed, the bundled `installer\MelonLoader.Installer.v0.7.5.exe` opens automatically:
+   - Select your *The Long Drive* game folder and install MelonLoader v0.7.5.
+   - When the MelonLoader installer finishes, come back to the installer window and press **Enter**.
+5. The installer copies `SpotifyRadioMod.dll` into `<The Long Drive>\Mods\` (and cleans up any old helper DLL). If the game is running, close it when prompted.
+6. Press any key to finish. Now open Spotify, start the game, and tune the car radio to **FM 100.0**.
+
 ## Credits / Disclaimer
 
-- by fard4dilek - built with [MelonLoader](https://melonwiki.xyz/) and [Harmony](https://harmony.pardeike.net/).
+- Made by fard4dilek - built with [MelonLoader](https://melonwiki.xyz/) and [Harmony](https://harmony.pardeike.net/).
 - Unofficial fan-made mod, not affiliated with The Long Drive, Spotify, or MelonLoader. Third-party installers in `installer/` belong to their owners.

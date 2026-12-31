@@ -1,5 +1,7 @@
 # Downloads / Installers (third-party)
 
+Spotify Radio Mod - made by fard4dilek.
+
 This folder contains the **third-party installer files** you need on your PC to use this mod (so you don't have to hunt for them).
 
 > These files are **not made by this project**. They belong to their respective authors and are redistributed here for convenience only.

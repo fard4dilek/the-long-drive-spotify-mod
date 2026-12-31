@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>SpotifyRadioMod</AssemblyName>
@@ -11,15 +11,20 @@
     <Configurations>Release</Configurations>
     <Optimize>true</Optimize>
     <DebugType>none</DebugType>
+    <Company>fard4dilek</Company>
+    <Product>Spotify Radio Mod by fard4dilek</Product>
+    <Description>Spotify on the car radio in The Long Drive. Made by fard4dilek.</Description>
+    <Copyright>Copyright (c) 2026 fard4dilek</Copyright>
+    <MelonLoaderNet35Dir Condition="'$(MelonLoaderNet35Dir)' == ''">C:\Users\Fard4Dilek\Desktop\oyun\The Long Drive 1\MelonLoader\net35</MelonLoaderNet35Dir>
   </PropertyGroup>
 
   <ItemGroup>
     <Reference Include="MelonLoader">
-      <HintPath>C:\Users\Fard4Dilek\Desktop\oyun\The Long Drive 1\MelonLoader\net35\MelonLoader.dll</HintPath>
+      <HintPath>$(MelonLoaderNet35Dir)\MelonLoader.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="0Harmony">
-      <HintPath>C:\Users\Fard4Dilek\Desktop\oyun\The Long Drive 1\MelonLoader\net35\0Harmony.dll</HintPath>
+      <HintPath>$(MelonLoaderNet35Dir)\0Harmony.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Assembly-CSharp">

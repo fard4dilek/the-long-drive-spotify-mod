@@ -1,0 +1,28 @@
+1 VERSIONINFO
+FILEVERSION 2,1,0,0
+PRODUCTVERSION 2,1,0,0
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS 0x40004L
+FILETYPE 0x2L
+FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "fard4dilek"
+            VALUE "FileDescription", "Spotify Radio Mod native helper - made by fard4dilek"
+            VALUE "FileVersion", "2.1.0.0"
+            VALUE "InternalName", "SpotifyLoopbackNative"
+            VALUE "LegalCopyright", "Copyright (c) 2026 fard4dilek"
+            VALUE "OriginalFilename", "SpotifyLoopbackNative.dll"
+            VALUE "ProductName", "Spotify Radio Mod by fard4dilek"
+            VALUE "ProductVersion", "2.1.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -6,8 +6,14 @@ using HarmonyLib;
 using MelonLoader;
 using UnityEngine;
 
+// Made by fard4dilek
 [assembly: MelonInfo(typeof(SpotifyRadioMod.SpotifyRadioMod), "Spotify Radio Mod", "2.1.0", "fard4dilek")]
 [assembly: MelonGame(null, "TheLongDrive")]
+[assembly: AssemblyTitle("Spotify Radio Mod - made by fard4dilek")]
+[assembly: AssemblyDescription("Spotify on the car radio in The Long Drive. Made by fard4dilek.")]
+[assembly: AssemblyCompany("fard4dilek")]
+[assembly: AssemblyProduct("Spotify Radio Mod by fard4dilek")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 fard4dilek")]
 
 namespace SpotifyRadioMod
 {
@@ -41,7 +47,7 @@ namespace SpotifyRadioMod
         public override void OnInitializeMelon()
         {
             Instance = this;
-            MelonLogger.Msg("Spotify Radio Mod v2.1.0 initializing...");
+            MelonLogger.Msg("Spotify Radio Mod v2.1.0 initializing... (made by fard4dilek)");
 
             try
             {

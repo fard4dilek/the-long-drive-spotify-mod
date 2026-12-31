@@ -11,6 +11,7 @@ if ([string]::IsNullOrWhiteSpace($base)) { $base = Split-Path -Parent $MyInvocat
 Write-Host ""
 Write-Host "=============================================" -ForegroundColor DarkCyan
 Write-Host "  Spotify Radio Mod - One-Click Installer" -ForegroundColor White
+Write-Host "  Made by fard4dilek" -ForegroundColor Green
 Write-Host "  The Long Drive / MelonLoader v0.7.5" -ForegroundColor Gray
 Write-Host "=============================================" -ForegroundColor DarkCyan
 Write-Host ""
@@ -183,4 +184,5 @@ Write-Host "Notes:" -ForegroundColor White
 Write-Host "  - No VB-Cable and no Windows audio output changes needed." -ForegroundColor Gray
 Write-Host "  - Closing the game will NOT break Spotify." -ForegroundColor Gray
 Write-Host "  - Config (optional): <Game>\UserData\MelonPreferences.cfg [SpotifyRadioMod]" -ForegroundColor Gray
+Write-Host "  - Made by fard4dilek" -ForegroundColor Green
 Write-Host ""

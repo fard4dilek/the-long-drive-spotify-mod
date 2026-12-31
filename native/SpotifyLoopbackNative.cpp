@@ -1,10 +1,12 @@
 // Native WASAPI process-specific loopback helper for Spotify Radio Mod.
+// Made by fard4dilek
 // Uses WRL's FtmBase to implement an agile IActivateAudioInterfaceCompletionHandler,
 // which the Windows audio activation API requires (managed CCWs cannot aggregate FTM).
 // This is a read-only tap: the target application keeps playing to its normal output.
 //
 // Build (x64 Developer Command Prompt):
-//   cl /nologo /O2 /EHsc /LD SpotifyLoopbackNative.cpp /link Mmdevapi.lib Ole32.lib Advapi32.lib
+//   rc SpotifyLoopbackNative.rc
+//   cl /nologo /O2 /EHsc /LD SpotifyLoopbackNative.cpp SpotifyLoopbackNative.res /link Mmdevapi.lib Ole32.lib Advapi32.lib
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
