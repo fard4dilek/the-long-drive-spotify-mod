@@ -43,7 +43,9 @@ function Find-GameFolder {
     $candidates.Add("$env:ProgramFiles(x86)\Steam\steamapps\common\The Long Drive")
     $candidates.Add("$env:ProgramFiles\Steam\steamapps\common\The Long Drive")
 
-    foreach ($drive in @('C','D','E','F','G','H','I','J','K')) {
+    # Only scan drives that actually exist on this PC.
+    $existingDrives = @(Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    foreach ($drive in $existingDrives) {
         $candidates.Add("${drive}:\SteamLibrary\steamapps\common\The Long Drive")
         $candidates.Add("${drive}:\Steam\steamapps\common\The Long Drive")
         $candidates.Add("${drive}:\Games\Steam\steamapps\common\The Long Drive")
@@ -73,8 +75,14 @@ function Find-GameFolder {
 
     foreach ($c in $candidates) {
         if ([string]::IsNullOrWhiteSpace($c)) { continue }
-        $exe = Join-Path $c 'TheLongDrive.exe'
-        if (Test-Path $exe) { return (Resolve-Path $c).Path }
+        try {
+            if (!(Test-Path -LiteralPath $c -PathType Container)) { continue }
+            $exe = Join-Path -Path $c -ChildPath 'TheLongDrive.exe'
+            if (Test-Path -LiteralPath $exe -PathType Leaf) { return (Resolve-Path -LiteralPath $c).Path }
+        } catch {
+            # Skip invalid/unavailable paths (missing drives, denied access, etc.).
+            continue
+        }
     }
     return $null
 }
@@ -93,16 +101,28 @@ while (-not $gameDir) {
     $inputPath = Read-Host "Game folder"
     if ([string]::IsNullOrWhiteSpace($inputPath)) { continue }
     $inputPath = $inputPath.Trim().Trim('"')
-    if (Test-Path (Join-Path $inputPath 'TheLongDrive.exe')) {
-        $gameDir = (Resolve-Path $inputPath).Path
-    } else {
-        Write-Err "TheLongDrive.exe not found in: $inputPath"
+    try {
+        if (Test-Path -LiteralPath (Join-Path -Path $inputPath -ChildPath 'TheLongDrive.exe') -PathType Leaf) {
+            $gameDir = (Resolve-Path -LiteralPath $inputPath).Path
+        } else {
+            Write-Err "TheLongDrive.exe not found in: $inputPath"
+        }
+    } catch {
+        Write-Err "Invalid path or unavailable drive: $inputPath"
     }
 }
 
 # --- Check / install MelonLoader ---
 $melonLoaderDir = Join-Path $gameDir 'MelonLoader'
 $hasMelonLoader = (Test-Path $melonLoaderDir) -or (Test-Path (Join-Path $gameDir 'version.dll'))
+# MelonLoader 0.7.5 can also install as winhttp.dll (bootstrap proxy).
+$winHttpProxy = Join-Path $gameDir 'winhttp.dll'
+if (!$hasMelonLoader -and (Test-Path $winHttpProxy)) {
+    try {
+        $desc = (Get-Item -LiteralPath $winHttpProxy).VersionInfo.FileDescription
+        if ($desc -like '*MelonLoader*') { $hasMelonLoader = $true }
+    } catch { }
+}
 if ($hasMelonLoader) {
     Write-Ok "MelonLoader appears to be installed."
 } else {
