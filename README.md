@@ -1,68 +1,76 @@
 ﻿# Spotify Radio Mod for The Long Drive
 
-A MelonLoader (v0.7.5) mod for **The Long Drive** that turns your in-game car radio into a live Spotify (or any desktop audio) player. It captures system audio routed through VB-Cable and injects it into the in-game radio when you tune to **100.0 FM**.
+A MelonLoader (v0.7.5) mod for **The Long Drive** that plays your own Spotify playlist through the in-game car radio when you tune to **100.0 FM** — with **no VB-Cable, no virtual audio device, and no Windows output switching**.
+
+Spotify keeps playing normally to your headphones/speakers the entire time. The mod takes a **read-only WASAPI process-specific loopback tap** of `Spotify.exe`, so closing the game (or tuning away from 100.0 FM) never changes or breaks Spotify.
 
 ## How it works
-- On initialization, the mod scans `Microphone.devices` for a device containing `CABLE Output` (VB-Audio Virtual Cable) and starts a looping capture with `Microphone.Start(device, true, 1, 44100)`.
-- Every 0.5 seconds it scans the scene for `radioscript` radio instances (throttled for performance).
+- Uses Windows **WASAPI process-specific loopback** (`VAD\Process_Loopback` + `ActivateAudioInterfaceAsync`) to capture **only** the audio rendered by `Spotify.exe` (or any process named in the config). Other apps' audio is ignored.
+- A small bundled native C++ helper (embedded in the mod DLL and extracted automatically on first launch) supplies the free-threaded COM activation handler required by Windows, drains the capture buffer, and exposes mono 44.1 kHz float PCM through a ring buffer.
+- The mod feeds that PCM into a streaming Unity `AudioClip` (`AudioClip.Create(..., stream: true, PCMReaderCallback)`).
+- Every 0.5 seconds it scans the scene for `radioscript` radio instances.
 - When a radio is powered on, set to **FM**, and tuned to **100.0 FM** (99.8–100.2), the mod:
   - mutes the game's original radio audio sources (`SS`, `SC2`),
-  - assigns the live VB-Cable `AudioClip` to the radio's main `AudioSource` (`SC`),
+  - assigns the live Spotify stream `AudioClip` to the radio's main `AudioSource` (`SC`),
   - sets `loop = true` and plays it,
   - keeps the radio's own volume knob (`v`) and electrical power (`electronics.output`) behavior.
-- When you tune away from 100.0 FM or turn the radio off/power it down, the override is removed and the vanilla in-game radio logic resumes normally.
+- When you tune away from 100.0 FM, turn the radio off, or close Spotify, the override is removed and the vanilla in-game radio logic resumes normally.
 - A Harmony prefix patch on `radioscript.SetRadio()` skips the game's original station-update logic only while the custom Spotify frequency is active, preventing the game from overwriting the injected stream.
+- On first entry to 100.0 FM, the mod optionally sends a single `WM_APPCOMMAND` / `APPCOMMAND_MEDIA_PLAY` message to Spotify to resume your last played playlist (never pauses if already playing).
 
 ## Requirements
 - **The Long Drive** (Windows)
+- **Windows 11** or **Windows 10 build 20348+** (process-specific loopback is not available on older builds)
 - **MelonLoader v0.7.5** installed in the game
-- **VB-CABLE Virtual Audio Device**: https://vb-audio.com/Cable/
+- **Spotify desktop app** (Windows)
 - .NET Framework 4.7.2 runtime (targeted by the mod)
 
-## Required downloads (included in this repo)
-The third-party installers you need are bundled in the [`installer/`](./installer/) folder so you don't have to find them yourself:
+VB-CABLE is **no longer required**.
+
+## Required download (included in this repo)
+The MelonLoader installer is bundled in [`installer/`](./installer/) so you don't have to find it yourself:
 
 - [`installer/MelonLoader.Installer.v0.7.5.exe`](./installer/MelonLoader.Installer.v0.7.5.exe) — MelonLoader v0.7.5 installer (official: [LavaGang/MelonLoader v0.7.5](https://github.com/LavaGang/MelonLoader/releases/tag/v0.7.5))
-- [`installer/VBCABLE_Driver_Pack45.zip`](./installer/VBCABLE_Driver_Pack45.zip) — VB-CABLE driver pack (official: [vb-audio.com/Cable](https://vb-audio.com/Cable/))
 
-> These are third-party tools, not created by this project. See [`installer/README.md`](./installer/README.md) for details and official links.
+> This is a third-party tool, not created by this project. See [`installer/README.md`](./installer/README.md) for details and the official link. The old `VBCABLE_Driver_Pack45.zip` is kept for the v1 release only and is **not needed** for v2.
 
 ## Installation
 1. **Install MelonLoader v0.7.5** into your The Long Drive folder.
-   - Run `installer/MelonLoader.Installer.v0.7.5.exe` (or download from the official release linked above).
+   - Run `installer/MelonLoader.Installer.v0.7.5.exe` (or the official installer linked above).
    - Point it at your The Long Drive game executable/folder and install.
    - After installation, your game folder should contain `MelonLoader/` and `Mods/`.
-2. **Install VB-CABLE** (reboot if requested).
-   - Extract `installer/VBCABLE_Driver_Pack45.zip`.
-   - Right-click `VBCABLE_Setup_x64.exe` → **Run as administrator** → **Install Driver**.
-   - Confirm in Windows Sound settings:
-     - **Playback:** `CABLE Input (VB-Audio Virtual Cable)` is present
-     - **Recording:** `CABLE Output (VB-Audio Virtual Cable)` is present (this is the device the mod captures)
-   - If `CABLE Output` is hidden: Recording tab → right-click → enable “Show Disabled Devices”.
-3. **Route audio to VB-Cable** (choose one):
-   - **Option A (simple):** Set Windows default output device to `CABLE Input (VB-Audio Virtual Cable)`. All system audio (including Spotify) will go to the cable. *Note: you will not hear audio from your speakers unless you also monitor the cable (see Option B).*
-   - **Option B (recommended, play your own Spotify playlist):** Keep your normal speakers/headphones as the default output, then route only Spotify to `CABLE Input` using Windows **Settings > System > Sound > Volume mixer / App volume and device preferences** (or EarTrumpet). Play your playlist in Spotify as normal. To hear the music yourself too, enable monitoring: Control Panel → Sound → Recording → `CABLE Output` → Properties → Listen → check **"Listen to this device"** and select your headphones/speakers.
-4. **Install the mod DLL:**
+2. **Install the mod DLL:**
    - Download `SpotifyRadioMod.dll` from Releases (or build from source).
    - Copy it to: `<The Long Drive install folder>\Mods\SpotifyRadioMod.dll`
-5. **Launch the game** with MelonLoader.
-   - Check `MelonLoader/Latest.log` to confirm the mod loaded and detected the `CABLE Output` device.
+   - On first launch the mod extracts its embedded `SpotifyLoopbackNative.dll` next to itself in `Mods\`. No second download is needed.
+3. **Launch Spotify** and play your playlist as usual (your normal output device, no extra routing).
+4. **Launch the game** with MelonLoader.
+   - Check `MelonLoader/Latest.log` for `WASAPI process loopback active (PID ...)` when you tune the radio to 100.0 FM.
 
 ## Usage
-1. Start Spotify (or any desktop audio source) and make sure its output goes to **CABLE Input**.
+1. Open Spotify and start any playlist (or leave it paused — see auto-play below).
 2. In-game, turn a car radio on and switch it to **FM**.
 3. Tune to **100.0 FM**.
-4. The radio will play the live audio coming through VB-Cable. Use the radio's volume knob to control volume.
+4. The radio plays Spotify live. Use the radio's volume knob to control volume.
 5. Tune away from 100.0 FM to return to normal in-game stations.
+6. Close the game whenever you like — Spotify is untouched and keeps playing to your speakers/headphones.
 
-## How to play your own Spotify playlist
-The mod does **not** control Spotify directly — it simply plays whatever audio is routed through VB-CABLE. To hear your own playlist:
-1. Open Spotify and play your playlist.
-2. Route Spotify's output to `CABLE Input (VB-Audio Virtual Cable)` (Windows Volume mixer / App volume and device preferences).
-3. Tune the in-game radio to **FM 100.0**. Whatever Spotify is playing (your playlist, shuffle, repeat, etc.) will come through the radio.
+## Configuration
+Settings are created automatically in `MelonLoader\UserData\MelonPreferences.cfg` under `[SpotifyRadioMod]`:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `SpotifyProcessName` | `"Spotify"` | Process name (without `.exe`) whose audio is captured. |
+| `AutoPlayOnTune` | `true` | Send a one-shot media **Play** command to Spotify when the radio first enters 100.0 FM, resuming the last played playlist. Set to `false` if you prefer to start playback manually. |
+
+## Troubleshooting
+- **No sound on 100.0 FM / `WASAPI process-loopback activation failed (HRESULT 0x...)`**: Your Windows build must be 10 build 20348+ or Windows 11. Make sure Spotify is actually running (`Spotify.exe`) and playing audio.
+- **Radio silent with `WASAPI process loopback active`**: Confirm Spotify is not muted or paused, and that its output device is a working speaker/headphone (loopback taps the process's rendered audio; if the process renders nothing, there is nothing to capture).
+- **Auto-play doesn't resume Spotify**: Set `AutoPlayOnTune = false` and start playback manually, or check that the Spotify window is running normally. The media command is best-effort and never pauses Spotify.
+- **Capturing a different app**: Change `SpotifyProcessName` in `MelonPreferences.cfg` (for example `"chrome"`).
 
 ## Build from source
-**Prerequisites:** .NET SDK, .NET Framework 4.7.2 targeting pack, and a local The Long Drive install (for reference DLLs).
+**Prerequisites:** .NET SDK, .NET Framework 4.7.2 targeting pack, Visual Studio C++ toolchain (to rebuild the native helper only if you edit it), and a local The Long Drive install (for reference DLLs).
 
 1. Clone the repo.
 2. Verify the `<HintPath>` entries in `SpotifyRadioMod.csproj` match your game install:
@@ -78,11 +86,7 @@ The mod does **not** control Spotify directly — it simply plays whatever audio
    ```
 4. Copy `bin/Release/SpotifyRadioMod.dll` to `<The Long Drive>/Mods/`.
 
-## Troubleshooting
-- **"Could not find a microphone device containing 'CABLE Output'"**: VB-CABLE is not installed/enabled. Install it from `installer/VBCABLE_Driver_Pack45.zip`, reboot if needed, then confirm `CABLE Output` appears under Windows Recording devices. The mod logs detected microphone devices at startup in `MelonLoader/Latest.log`.
-- **No sound on 100.0 FM**: Make sure the radio is on **FM** (not AM), powered on, tuned to 100.0, and that audio is actually playing to `CABLE Input`.
-- **Can't hear Spotify outside the game**: Enable "Listen to this device" on `CABLE Output` (Installation Option B).
-- **Microphone permission issues**: Allow desktop apps to access the microphone in Windows privacy settings.
+The prebuilt `native/SpotifyLoopbackNative.dll` is embedded as a resource; you only need to recompile it (see the build command at the top of `native/SpotifyLoopbackNative.cpp`) if you modify the C++ source, then rebuild the C# project so the updated resource is embedded.
 
 ## Technical details (verified for this game build)
 Verified against the game's `Assembly-CSharp.dll`:
@@ -96,7 +100,7 @@ Verified against the game's `Assembly-CSharp.dll`:
 ## Credits
 - Mod by fard4dilek
 - Built with [MelonLoader](https://melonwiki.xyz/) and [Harmony](https://harmony.pardeike.net/)
-- Audio routing via [VB-CABLE](https://vb-audio.com/Cable/)
+- Process loopback based on Microsoft's [Application Loopback Audio Sample](https://github.com/microsoft/Windows-classic-samples/tree/main/Samples/ApplicationLoopback)
 
 ## Disclaimer
-This is an unofficial fan-made mod. It is not affiliated with or endorsed by the developers of The Long Drive, Spotify, VB-Audio, or MelonLoader. Third-party installers bundled in `installer/` remain the property of their respective owners.
+This is an unofficial fan-made mod. It is not affiliated with or endorsed by the developers of The Long Drive, Spotify, or MelonLoader. Third-party installers bundled in `installer/` remain the property of their respective owners.

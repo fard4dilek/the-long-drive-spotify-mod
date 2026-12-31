@@ -39,4 +39,8 @@
       <Private>false</Private>
     </Reference>
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="native\SpotifyLoopbackNative.dll" LogicalName="SpotifyRadioMod.SpotifyLoopbackNative.dll" />
+  </ItemGroup>
 </Project>
