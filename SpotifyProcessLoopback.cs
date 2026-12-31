@@ -149,6 +149,24 @@ namespace SpotifyRadioMod
             _targetPid = 0;
         }
 
+        public static int SetProcessVolume(int processId, float level)
+        {
+            if (!EnsureNativeLoaded()) return unchecked((int)0x80004005);
+            return NativeMethods.SRL_SetProcessVolume((uint)processId, level);
+        }
+
+        public static void RestoreProcessVolume(int processId)
+        {
+            if (!_nativeLoaded) return;
+            NativeMethods.SRL_RestoreProcessVolume((uint)processId);
+        }
+
+        public static void RestoreAllVolumes()
+        {
+            if (!_nativeLoaded) return;
+            NativeMethods.SRL_RestoreAllVolumes();
+        }
+
         public void Dispose()
         {
             Stop();
@@ -167,6 +185,15 @@ namespace SpotifyRadioMod
 
             [DllImport("SpotifyLoopbackNative.dll", CallingConvention = CallingConvention.Cdecl)]
             internal static extern int SRL_Read([Out] float[] destination, int count);
+
+            [DllImport("SpotifyLoopbackNative.dll", CallingConvention = CallingConvention.Cdecl)]
+            internal static extern int SRL_SetProcessVolume(uint targetPid, float level);
+
+            [DllImport("SpotifyLoopbackNative.dll", CallingConvention = CallingConvention.Cdecl)]
+            internal static extern void SRL_RestoreProcessVolume(uint targetPid);
+
+            [DllImport("SpotifyLoopbackNative.dll", CallingConvention = CallingConvention.Cdecl)]
+            internal static extern void SRL_RestoreAllVolumes();
         }
     }
 }

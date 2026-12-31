@@ -10,6 +10,7 @@
 #include <windows.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
+#include <audiopolicy.h>
 #include <audioclientactivationparams.h>
 #include <wrl/client.h>
 #include <wrl/implements.h>
@@ -17,6 +18,7 @@
 #include <atomic>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
@@ -205,8 +207,131 @@ namespace
     }
 }
 
+    std::mutex g_volumeMutex;
+    std::unordered_map<DWORD, float> g_originalVolumes;
+
+    HRESULT FindSessionVolume(DWORD targetPid, ComPtr<ISimpleAudioVolume>* outVolume)
+    {
+        if (targetPid == 0 || outVolume == nullptr) return E_INVALIDARG;
+        outVolume->Reset();
+
+        HRESULT coInit = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        bool comInitialized = SUCCEEDED(coInit);
+        if (FAILED(coInit) && coInit != RPC_E_CHANGED_MODE)
+        {
+            return coInit;
+        }
+
+        HRESULT hr = E_FAIL;
+        do
+        {
+            ComPtr<IMMDeviceEnumerator> enumerator;
+            hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator));
+            if (FAILED(hr)) break;
+
+            ComPtr<IMMDevice> device;
+            hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device);
+            if (FAILED(hr)) break;
+
+            ComPtr<IAudioSessionManager2> manager;
+            hr = device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr,
+                reinterpret_cast<void**>(manager.GetAddressOf()));
+            if (FAILED(hr)) break;
+
+            ComPtr<IAudioSessionEnumerator> sessions;
+            hr = manager->GetSessionEnumerator(&sessions);
+            if (FAILED(hr)) break;
+
+            int count = 0;
+            hr = sessions->GetCount(&count);
+            if (FAILED(hr)) break;
+
+            hr = E_FAIL;
+            for (int i = 0; i < count; ++i)
+            {
+                ComPtr<IAudioSessionControl> control;
+                if (FAILED(sessions->GetSession(i, &control))) continue;
+                ComPtr<IAudioSessionControl2> control2;
+                if (FAILED(control.As(&control2))) continue;
+                DWORD pid = 0;
+                if (FAILED(control2->GetProcessId(&pid)) || pid != targetPid) continue;
+
+                ComPtr<ISimpleAudioVolume> volume;
+                hr = control2.As(&volume);
+                if (SUCCEEDED(hr)) *outVolume = std::move(volume);
+                break;
+            }
+        } while (false);
+
+        if (comInitialized) CoUninitialize();
+        return hr;
+    }
+
 extern "C"
 {
+    // Sets a process's Windows Volume Mixer level (0..1) while remembering its original level.
+    // Unlike per-session mute, this never touches Windows' default output device.
+    __declspec(dllexport) HRESULT SRL_SetProcessVolume(DWORD targetPid, float level)
+    {
+        if (level < 0.0f || level > 1.0f) return E_INVALIDARG;
+        ComPtr<ISimpleAudioVolume> volume;
+        HRESULT hr = FindSessionVolume(targetPid, &volume);
+        if (FAILED(hr)) return hr;
+
+        float clamped = level < 0.0f ? 0.0f : (level > 1.0f ? 1.0f : level);
+        {
+            std::lock_guard<std::mutex> lock(g_volumeMutex);
+            if (g_originalVolumes.find(targetPid) == g_originalVolumes.end())
+            {
+                float original = 1.0f;
+                if (FAILED(volume->GetMasterVolume(&original))) return E_FAIL;
+                g_originalVolumes[targetPid] = original;
+            }
+        }
+        return volume->SetMasterVolume(clamped, nullptr);
+    }
+
+    __declspec(dllexport) void SRL_RestoreProcessVolume(DWORD targetPid)
+    {
+        float original = 1.0f;
+        bool found = false;
+        {
+            std::lock_guard<std::mutex> lock(g_volumeMutex);
+            auto it = g_originalVolumes.find(targetPid);
+            if (it != g_originalVolumes.end())
+            {
+                original = it->second;
+                g_originalVolumes.erase(it);
+                found = true;
+            }
+        }
+        if (!found) return;
+
+        ComPtr<ISimpleAudioVolume> volume;
+        if (SUCCEEDED(FindSessionVolume(targetPid, &volume)))
+        {
+            volume->SetMasterVolume(original, nullptr);
+        }
+    }
+
+    __declspec(dllexport) void SRL_RestoreAllVolumes()
+    {
+        std::unordered_map<DWORD, float> snapshot;
+        {
+            std::lock_guard<std::mutex> lock(g_volumeMutex);
+            snapshot = g_originalVolumes;
+            g_originalVolumes.clear();
+        }
+        for (const auto& entry : snapshot)
+        {
+            ComPtr<ISimpleAudioVolume> volume;
+            if (SUCCEEDED(FindSessionVolume(entry.first, &volume)))
+            {
+                volume->SetMasterVolume(entry.second, nullptr);
+            }
+        }
+    }
+
     __declspec(dllexport) HRESULT SRL_Start(DWORD targetPid, int sampleRate)
     {
         if (targetPid == 0 || sampleRate <= 0) return E_INVALIDARG;

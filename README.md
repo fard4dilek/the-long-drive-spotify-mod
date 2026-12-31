@@ -5,17 +5,11 @@ A MelonLoader (v0.7.5) mod for **The Long Drive** that plays your own Spotify pl
 Spotify keeps playing normally to your headphones/speakers the entire time. The mod takes a **read-only WASAPI process-specific loopback tap** of `Spotify.exe`, so closing the game (or tuning away from 100.0 FM) never changes or breaks Spotify.
 
 ## How it works
-- Uses Windows **WASAPI process-specific loopback** (`VAD\Process_Loopback` + `ActivateAudioInterfaceAsync`) to capture **only** the audio rendered by `Spotify.exe` (or any process named in the config). Other apps' audio is ignored.
-- A small bundled native C++ helper (embedded in the mod DLL and extracted automatically on first launch) supplies the free-threaded COM activation handler required by Windows, drains the capture buffer, and exposes mono 44.1 kHz float PCM through a ring buffer.
-- The mod feeds that PCM into a streaming Unity `AudioClip` (`AudioClip.Create(..., stream: true, PCMReaderCallback)`).
-- Every 0.5 seconds it scans the scene for `radioscript` radio instances.
-- When a radio is powered on, set to **FM**, and tuned to **100.0 FM** (99.8–100.2), the mod:
-  - mutes the game's original radio audio sources (`SS`, `SC2`),
-  - assigns the live Spotify stream `AudioClip` to the radio's main `AudioSource` (`SC`),
-  - sets `loop = true` and plays it,
-  - keeps the radio's own volume knob (`v`) and electrical power (`electronics.output`) behavior.
-- When you tune away from 100.0 FM, turn the radio off, or close Spotify, the override is removed and the vanilla in-game radio logic resumes normally.
-- A Harmony prefix patch on `radioscript.SetRadio()` skips the game's original station-update logic only while the custom Spotify frequency is active, preventing the game from overwriting the injected stream.
+- **Default: Direct mode (no double audio).** When a radio is powered on, set to **FM**, and tuned to **100.0 FM** (99.8–100.2), the mod silences the game's own radio audio sources (`SS`, `SC`, `SC2`) and lets Spotify play directly to your headphones/speakers. There is only one audible copy of the music, no echo, and no changes to Windows' output device. Optionally, the radio's volume knob and electrical power are synced to Spotify's per-app volume in the Windows Volume Mixer (`ISimpleAudioVolume`, never system-wide mute), and restored as soon as you tune away or exit the game.
+- **Optional: Inject mode** (`InjectSpotifyAudio = true`) uses Windows **WASAPI process-specific loopback** (`VAD\Process_Loopback` + `ActivateAudioInterfaceAsync`) to capture **only** the audio rendered by `Spotify.exe`, then feeds it into a streaming Unity `AudioClip` (`AudioClip.Create(..., stream: true, PCMReaderCallback)`) on the radio's `SC` source. A small bundled native C++ helper (embedded in the mod DLL and extracted automatically on first launch) supplies the free-threaded COM activation handler required by Windows and exposes mono 44.1 kHz float PCM through a ring buffer. Because Windows mutes/silences process loopback when Spotify's session is muted, this mode **cannot** also mute Spotify's speaker output — so it will echo/double unless you handle Spotify's output yourself. Direct mode is recommended.
+- Every 0.5 seconds the mod scans the scene for `radioscript` radio instances.
+- When you tune away from 100.0 FM or turn the radio off, the override is removed and the vanilla in-game radio logic resumes normally (original clips, volumes and playback are restored).
+- A Harmony prefix patch on `radioscript.SetRadio()` skips the game's original station-update logic only while the custom Spotify frequency is active, preventing the game from overwriting the radio state.
 - On first entry to 100.0 FM, the mod optionally sends a single `WM_APPCOMMAND` / `APPCOMMAND_MEDIA_PLAY` message to Spotify to resume your last played playlist (never pauses if already playing).
 
 ## Requirements
@@ -56,18 +50,21 @@ The MelonLoader installer is bundled in [`installer/`](./installer/) so you don'
 6. Close the game whenever you like — Spotify is untouched and keeps playing to your speakers/headphones.
 
 ## Configuration
-Settings are created automatically in `MelonLoader\UserData\MelonPreferences.cfg` under `[SpotifyRadioMod]`:
+Settings are created automatically in `UserData\MelonPreferences.cfg` under `[SpotifyRadioMod]`:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `SpotifyProcessName` | `"Spotify"` | Process name (without `.exe`) whose audio is captured. |
+| `SpotifyProcessName` | `"Spotify"` | Process name (without `.exe`) controlled/captured. |
 | `AutoPlayOnTune` | `true` | Send a one-shot media **Play** command to Spotify when the radio first enters 100.0 FM, resuming the last played playlist. Set to `false` if you prefer to start playback manually. |
+| `InjectSpotifyAudio` | `false` | `false` = Direct mode (recommended, no echo): silence the in-game radio on 100.0 FM, let Spotify play to your speakers. `true` = capture Spotify via WASAPI loopback and inject into the in-game radio (may echo with Spotify's direct output). |
+| `SyncSpotifyVolume` | `true` (Direct mode) | Sync Spotify's per-app Windows Volume Mixer level with the radio's volume knob and electrical power; the original level is restored when you tune away or close the game. |
 
 ## Troubleshooting
-- **No sound on 100.0 FM / `WASAPI process-loopback activation failed (HRESULT 0x...)`**: Your Windows build must be 10 build 20348+ or Windows 11. Make sure Spotify is actually running (`Spotify.exe`) and playing audio.
-- **Radio silent with `WASAPI process loopback active`**: Confirm Spotify is not muted or paused, and that its output device is a working speaker/headphone (loopback taps the process's rendered audio; if the process renders nothing, there is nothing to capture).
+- **Double audio / echo**: Make sure `InjectSpotifyAudio = false` (default) in `UserData\MelonPreferences.cfg`. Direct mode has only one audio path.
+- **No sound on 100.0 FM**: Make sure Spotify is running and playing, the radio is on **FM** (not AM), powered on, and tuned to 100.0. In Direct mode the in-game radio is intentionally silent on 100.0 FM while Spotify plays to your headphones/speakers.
+- **`WASAPI process-loopback activation failed (HRESULT 0x...)`** (Inject mode only): Your Windows build must be 10 build 20348+ or Windows 11.
 - **Auto-play doesn't resume Spotify**: Set `AutoPlayOnTune = false` and start playback manually, or check that the Spotify window is running normally. The media command is best-effort and never pauses Spotify.
-- **Capturing a different app**: Change `SpotifyProcessName` in `MelonPreferences.cfg` (for example `"chrome"`).
+- **Controlling a different app**: Change `SpotifyProcessName` in `MelonPreferences.cfg` (for example `"chrome"`).
 
 ## Build from source
 **Prerequisites:** .NET SDK, .NET Framework 4.7.2 targeting pack, Visual Studio C++ toolchain (to rebuild the native helper only if you edit it), and a local The Long Drive install (for reference DLLs).

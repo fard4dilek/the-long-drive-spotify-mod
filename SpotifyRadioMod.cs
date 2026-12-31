@@ -1,11 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Reflection;
 using HarmonyLib;
 using MelonLoader;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(SpotifyRadioMod.SpotifyRadioMod), "Spotify Radio Mod", "2.0.0", "fard4dilek")]
+[assembly: MelonInfo(typeof(SpotifyRadioMod.SpotifyRadioMod), "Spotify Radio Mod", "2.1.0", "fard4dilek")]
 [assembly: MelonGame(null, "TheLongDrive")]
 
 namespace SpotifyRadioMod
@@ -15,21 +16,24 @@ namespace SpotifyRadioMod
         internal const float TargetFreq = 100.0f;
         internal const float FreqTolerance = 0.2f; // 99.8 - 100.2
         internal const float ScanInterval = 0.5f;
-        private const float StopCaptureAfterInactiveSeconds = 10f;
 
         internal static SpotifyRadioMod Instance;
 
         private MelonPreferences_Entry<string> _processNameEntry;
         private MelonPreferences_Entry<bool> _autoPlayEntry;
+        private MelonPreferences_Entry<bool> _injectAudioEntry;
+        private MelonPreferences_Entry<bool> _syncVolumeEntry;
 
         private SpotifyProcessLoopback _loopback;
         private AudioClip _streamClip;
         private float _nextScan;
-        private float _lastActiveTime;
         private bool _wasAnyActive;
         private bool _autoPlayCooldownUntilSet;
         private float _autoPlayCooldownUntil;
         private float _nextStartAttempt;
+        private int _syncedPid;
+        private float _syncedLevel = -1f;
+        private bool _volumeWarningShown;
 
         private readonly List<radioscript> _radios = new List<radioscript>();
         private readonly HashSet<int> _overriddenRadioIds = new HashSet<int>();
@@ -37,18 +41,25 @@ namespace SpotifyRadioMod
         public override void OnInitializeMelon()
         {
             Instance = this;
-            MelonLogger.Msg("Spotify Radio Mod v2.0.0 initializing (direct WASAPI process loopback, no VB-Cable required)...");
+            MelonLogger.Msg("Spotify Radio Mod v2.1.0 initializing...");
 
             try
             {
                 MelonPreferences_Category category = MelonPreferences.CreateCategory("SpotifyRadioMod");
                 _processNameEntry = category.CreateEntry("SpotifyProcessName", "Spotify");
                 _autoPlayEntry = category.CreateEntry("AutoPlayOnTune", true);
+                _injectAudioEntry = category.CreateEntry("InjectSpotifyAudio", false);
+                _syncVolumeEntry = category.CreateEntry("SyncSpotifyVolume", true);
             }
             catch (Exception ex)
             {
                 MelonLogger.Warning("Preferences setup failed, using defaults: " + ex.Message);
             }
+
+            MelonLogger.Msg("Playback mode: " +
+                (InjectAudio
+                    ? "Inject (captured Spotify audio through the game radio; can echo if Spotify also plays to speakers)"
+                    : "Direct (vanilla radio muted on 100.0 FM; Spotify plays normally with no double audio)"));
 
             SpotifyProcessLoopback.EnsureNativeLoaded();
 
@@ -75,6 +86,16 @@ namespace SpotifyRadioMod
             get { return _autoPlayEntry == null || _autoPlayEntry.Value; }
         }
 
+        private bool InjectAudio
+        {
+            get { return _injectAudioEntry != null && _injectAudioEntry.Value; }
+        }
+
+        private bool SyncSpotifyVolume
+        {
+            get { return _syncVolumeEntry == null || _syncVolumeEntry.Value; }
+        }
+
         public override void OnUpdate()
         {
             if (Time.unscaledTime < _nextScan) return;
@@ -85,19 +106,20 @@ namespace SpotifyRadioMod
                 RefreshRadioList();
 
                 bool anyActive = false;
+                float targetLevel = 0f;
                 for (int i = 0; i < _radios.Count; i++)
                 {
                     radioscript r = _radios[i];
                     if (r != null && IsFrequencyActive(r))
                     {
                         anyActive = true;
-                        break;
+                        float level = Mathf.Clamp01(r.v) * Mathf.Clamp01(r.electronics.output);
+                        if (level > targetLevel) targetLevel = level;
                     }
                 }
 
                 if (anyActive)
                 {
-                    _lastActiveTime = Time.unscaledTime;
                     if (!_wasAnyActive)
                     {
                         _wasAnyActive = true;
@@ -108,22 +130,72 @@ namespace SpotifyRadioMod
                             SpotifyMediaControl.TryPlay(ProcessName);
                         }
                     }
-                    EnsureLoopback();
+
+                    if (InjectAudio)
+                    {
+                        EnsureLoopback();
+                    }
+                    else if (SyncSpotifyVolume)
+                    {
+                        UpdateVolumeSync(targetLevel);
+                    }
                 }
                 else
                 {
                     _wasAnyActive = false;
-                    if (_loopback != null && _loopback.IsRunning &&
-                        Time.unscaledTime - _lastActiveTime > StopCaptureAfterInactiveSeconds)
-                    {
-                        _loopback.Stop();
-                        MelonLogger.Msg("WASAPI process loopback paused (no radio on " + TargetFreq.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " FM).");
-                    }
+                    ReleaseSpotifyControl();
                 }
             }
             catch (Exception ex)
             {
                 MelonLogger.Error("Update error: " + ex.Message);
+            }
+        }
+
+        private void UpdateVolumeSync(float targetLevel)
+        {
+            int pid = FindProcessId(ProcessName);
+            if (pid <= 0)
+            {
+                ReleaseSpotifyControl();
+                return;
+            }
+
+            if (pid != _syncedPid)
+            {
+                ReleaseSpotifyControl();
+                _syncedPid = pid;
+                _syncedLevel = -1f;
+                _volumeWarningShown = false;
+            }
+
+            if (Mathf.Abs(targetLevel - _syncedLevel) <= 0.01f) return;
+
+            int hr = SpotifyProcessLoopback.SetProcessVolume(pid, targetLevel);
+            if (hr >= 0)
+            {
+                _syncedLevel = targetLevel;
+            }
+            else if (!_volumeWarningShown)
+            {
+                _volumeWarningShown = true;
+                MelonLogger.Warning(string.Format(
+                    "Could not sync {0} volume (HRESULT 0x{1:X8}); is it playing audio? You can disable SyncSpotifyVolume in the config.",
+                    ProcessName, hr));
+            }
+        }
+
+        private void ReleaseSpotifyControl()
+        {
+            if (_syncedPid != 0)
+            {
+                SpotifyProcessLoopback.RestoreProcessVolume(_syncedPid);
+                _syncedPid = 0;
+                _syncedLevel = -1f;
+            }
+            if (_loopback != null && _loopback.IsRunning)
+            {
+                _loopback.Stop();
             }
         }
 
@@ -224,26 +296,9 @@ namespace SpotifyRadioMod
 
         public override void OnLateUpdate()
         {
-            if (_streamClip == null) return;
+            if (_radios.Count == 0) return;
 
-            if (_loopback == null || !_loopback.IsRunning)
-            {
-                // No Spotify audio available: give every overridden radio back to the game.
-                foreach (int id in _overriddenRadioIds)
-                {
-                    for (int i = 0; i < _radios.Count; i++)
-                    {
-                        radioscript radio = _radios[i];
-                        if (radio != null && radio.GetInstanceID() == id)
-                        {
-                            RestoreRadio(radio);
-                            break;
-                        }
-                    }
-                }
-                _overriddenRadioIds.Clear();
-                return;
-            }
+            bool injectActive = InjectAudio && _streamClip != null && _loopback != null && _loopback.IsRunning;
 
             for (int i = _radios.Count - 1; i >= 0; i--)
             {
@@ -257,13 +312,19 @@ namespace SpotifyRadioMod
                 int id = radio.GetInstanceID();
                 if (IsFrequencyActive(radio))
                 {
-                    ApplySpotify(radio);
+                    if (injectActive)
+                    {
+                        ApplySpotifyStream(radio);
+                    }
+                    else
+                    {
+                        MuteVanillaRadio(radio);
+                    }
                     _overriddenRadioIds.Add(id);
                 }
                 else if (_overriddenRadioIds.Contains(id))
                 {
                     RestoreRadio(radio);
-                    _overriddenRadioIds.Remove(id);
                 }
             }
         }
@@ -281,11 +342,11 @@ namespace SpotifyRadioMod
         internal static bool ShouldOverride(radioscript radio)
         {
             SpotifyRadioMod inst = Instance;
-            if (inst == null || inst._streamClip == null || inst._loopback == null || !inst._loopback.IsRunning)
-            {
-                return false;
-            }
-            if (IsFrequencyActive(radio))
+            if (inst == null || !IsFrequencyActive(radio)) return false;
+            bool overrideReady = inst.InjectAudio
+                ? (inst._streamClip != null && inst._loopback != null && inst._loopback.IsRunning)
+                : true;
+            if (overrideReady)
             {
                 inst._overriddenRadioIds.Add(radio.GetInstanceID());
                 return true;
@@ -293,7 +354,42 @@ namespace SpotifyRadioMod
             return false;
         }
 
-        private void ApplySpotify(radioscript radio)
+        private void MuteVanillaRadio(radioscript radio)
+        {
+            // Direct mode: Spotify is already audible through the user's speakers.
+            // Silence the game's own radio sources so the two never mix/echo.
+            try
+            {
+                if (radio.SS != null)
+                {
+                    radio.SS.volume = 0f;
+                    if (radio.SS.isPlaying) radio.SS.Pause();
+                }
+                if (radio.SC2 != null)
+                {
+                    radio.SC2.volume = 0f;
+                    if (radio.SC2.isPlaying) radio.SC2.Pause();
+                }
+                AudioSource main = radio.SC;
+                if (main != null)
+                {
+                    if (main.clip == _streamClip)
+                    {
+                        main.Stop();
+                        main.clip = null;
+                        main.loop = false;
+                    }
+                    main.volume = 0f;
+                    if (main.isPlaying) main.Pause();
+                }
+            }
+            catch (Exception ex)
+            {
+                MelonLogger.Error("Error muting vanilla radio: " + ex.Message);
+            }
+        }
+
+        private void ApplySpotifyStream(radioscript radio)
         {
             try
             {
@@ -337,6 +433,9 @@ namespace SpotifyRadioMod
         {
             try
             {
+                int id = radio.GetInstanceID();
+                _overriddenRadioIds.Remove(id);
+
                 AudioSource main = radio.SC;
                 if (main != null && main.clip == _streamClip)
                 {
@@ -346,13 +445,11 @@ namespace SpotifyRadioMod
                     main.time = 0f;
                 }
 
-                if (radio.SS != null && radio.ON && !radio.SS.isPlaying)
+                // Vanilla SetRadio() now runs again and restores clips, volumes and playback.
+                if (radio.ON && radio.electronics != null && radio.electronics.output > mainscript.lightTurnOffValue)
                 {
-                    radio.SS.Play();
-                }
-                if (radio.SC != null && radio.ON && !radio.SC.isPlaying)
-                {
-                    radio.SC.Play();
+                    MethodInfo setRadio = AccessTools.Method(typeof(radioscript), "SetRadio");
+                    if (setRadio != null) setRadio.Invoke(radio, null);
                 }
             }
             catch (Exception ex)
@@ -365,15 +462,23 @@ namespace SpotifyRadioMod
         {
             try
             {
-                for (int i = 0; i < _radios.Count; i++)
+                foreach (int id in _overriddenRadioIds)
                 {
-                    if (_radios[i] != null)
+                    for (int i = 0; i < _radios.Count; i++)
                     {
-                        RestoreRadio(_radios[i]);
+                        radioscript radio = _radios[i];
+                        if (radio != null && radio.GetInstanceID() == id)
+                        {
+                            RestoreRadio(radio);
+                            break;
+                        }
                     }
                 }
             }
             catch { }
+
+            ReleaseSpotifyControl();
+            SpotifyProcessLoopback.RestoreAllVolumes();
 
             if (_loopback != null)
             {
@@ -391,7 +496,7 @@ namespace SpotifyRadioMod
 
     internal static class SpotifyRadioModPatches
     {
-        // Skip vanilla SetRadio() only while the Spotify stream is actively injected.
+        // Skip vanilla SetRadio() only while the Spotify frequency is active and controlled.
         public static bool SetRadioPrefix(radioscript __instance)
         {
             try
