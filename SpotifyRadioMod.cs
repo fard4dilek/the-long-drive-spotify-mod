@@ -50,6 +50,8 @@ namespace SpotifyRadioMod
                 MelonLogger.Warning("Preferences setup failed, using defaults: " + ex.Message);
             }
 
+            SpotifyProcessLoopback.EnsureNativeLoaded();
+
             try
             {
                 HarmonyInstance.Patch(
