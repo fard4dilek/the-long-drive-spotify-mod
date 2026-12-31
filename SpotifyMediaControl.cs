@@ -7,14 +7,14 @@ using MelonLoader;
 namespace SpotifyRadioMod
 {
     /// <summary>
-    /// Sends a non-toggling "Play" media command directly to the Spotify window when the
-    /// in-game radio is tuned to the Spotify frequency. Does not modify Spotify settings
-    /// or Windows audio devices; if Spotify is already playing it simply continues.
+    /// Sends non-toggling Play / Pause media commands directly to the Spotify window.
+    /// Does not modify Spotify settings or Windows audio devices.
     /// </summary>
     internal static class SpotifyMediaControl
     {
         private const uint WmAppCommand = 0x0319;
-        private const int AppCommandMediaPlay = 46; // 0x002E (play only, never pauses)
+        private const int AppCommandMediaPause = 13; // 0x000D (pause only, never toggles)
+        private const int AppCommandMediaPlay = 46;  // 0x002E (play only, never toggles)
 
         private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
@@ -35,18 +35,28 @@ namespace SpotifyRadioMod
 
         public static bool TryPlay(string processName)
         {
+            return SendCommand(processName, AppCommandMediaPlay, "PLAY");
+        }
+
+        public static bool TryPause(string processName)
+        {
+            return SendCommand(processName, AppCommandMediaPause, "PAUSE");
+        }
+
+        private static bool SendCommand(string processName, int command, string label)
+        {
             IntPtr hwnd = FindSpotifyWindow(processName);
             if (hwnd == IntPtr.Zero)
             {
-                MelonLogger.Warning("No Spotify window found; start Spotify to auto-resume the last playlist.");
+                MelonLogger.Warning("No Spotify window found; cannot send " + label + " command.");
                 return false;
             }
 
-            IntPtr lParam = (IntPtr)(AppCommandMediaPlay << 16);
+            IntPtr lParam = (IntPtr)(command << 16);
             bool ok = PostMessage(hwnd, WmAppCommand, IntPtr.Zero, lParam);
             if (ok)
             {
-                MelonLogger.Msg("Sent APPCOMMAND_MEDIA_PLAY to Spotify (will resume the last played playlist).");
+                MelonLogger.Msg("Sent APPCOMMAND_MEDIA_" + label + " to Spotify.");
             }
             return ok;
         }
