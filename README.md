@@ -6,12 +6,15 @@ A MelonLoader v0.7.5 mod for **The Long Drive**. Tune the in-game car radio to *
 - Spotify keeps playing normally to your headphones/speakers (even after closing the game).
 - On 100.0 FM the game's own radio sound is muted so you don't get double audio/echo.
 
-## Install
+## Install (easy)
 
-1. **Install MelonLoader v0.7.5** for *The Long Drive*.
-   - Run `installer/MelonLoader.Installer.v0.7.5.exe` (also included in this repo) or get it from the official [MelonLoader v0.7.5 release](https://github.com/LavaGang/MelonLoader/releases/tag/v0.7.5).
-2. **Install the mod.**
-   - Put `SpotifyRadioMod.dll` into `<The Long Drive>\Mods\`.
+1. Download this repo: **Code > Download ZIP** (or clone it), then extract.
+2. Double-click **`Install.bat`**.
+3. The installer finds your The Long Drive folder, runs the bundled MelonLoader installer if needed, and copies `SpotifyRadioMod.dll` into `Mods\`.
+
+### Manual install
+- Install [MelonLoader v0.7.5](https://github.com/LavaGang/MelonLoader/releases/tag/v0.7.5) for The Long Drive (installer is also in `installer/`).
+- Copy `SpotifyRadioMod.dll` into `<The Long Drive>\Mods\`.
 
 ## Use
 
